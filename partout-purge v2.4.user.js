@@ -5,7 +5,7 @@
 // @description    Automatically removes tracking parameters (e.g., `?s=20`, `?t=...`, `?si=...`) and optimizes links for major sites like X (Twitter), YouTube, note, Bluesky, and Amazon (extensible via code editing).
 // @description:en Automatically removes tracking parameters (e.g., `?s=20`, `?t=...`, `?si=...`) and optimizes links for major sites like X (Twitter), YouTube, note, Bluesky, and Amazon (extensible via code editing).
 // @description:ja X（Twitter）、YouTube、note、Bluesky、Amazonなどの主要サイトで、リンクや画像リンクの不要なトラッキングパラメータ（`?s=20`, `?t=...`, `?si=...` など）を自動削除し、最適化するUserScriptです（編集で拡張可能）
-// @version        2.3
+// @version        2.4
 // @icon           data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧼</text></svg>
 // @author         ねおん
 // @namespace      https://bsky.app/profile/neon-ai.art
@@ -30,12 +30,16 @@
  * author credits is strictly prohibited. If you fork this project, you MUST
  * retain the original credits and authorship.
  * ==============================================================================
+ * 🫧 Icon Libraries & Licenses:
+ * - Heroicons (MIT): https://heroicons.com
+ *   - ©️ 2026 Tailwind Labs, Inc.: https://github.com/tailwindlabs/heroicons/blob/master/LICENSE
+ * ==============================================================================
  */
 
 (function() {
     'use strict';
 
-    const SCRIPT_VERSION = '2.3';
+    const SCRIPT_VERSION = '2.4';
     const DEBUG = false;
     if (DEBUG) console.log(`[${getFormattedDateTime()}] 🧼 Partout Purge: Pure Clean Copy Link v${SCRIPT_VERSION}: デバッグモード`);
 
@@ -51,7 +55,8 @@
         // 削除したいパラメータ
         removeParams: [
             'name', 's', 'a',
-            'src', // hashtag_click などの計測用パラメータ
+            'src',              // hashtag_click などの計測用パラメータ
+            /^[0-9A-Za-z]{2}$/, // ランダムな2文字キー（EC=..., 5F=... など）の共有コード
         ],
         // 置換したいパラメータのリスト ({ key, from, to })
         replaceParams: [
@@ -98,6 +103,28 @@
         // TVer
         domains: [ 'tver.jp', ],
         removeParams: [ 'utm_medium', ],
+    }, {
+        // Google AIモード
+        domains: [ /^(?:www\.)?google\.(?:com|co\.jp)$/, ],
+        removeParams: [
+            // 残すパラメータは 'authuser', 'udm', 'mstk', 'csuir',
+            // 'atvm', // サイドバーが開いている[1]か閉じている[2]か
+            // 'q', // 検索ワード（タブの名前）
+            'mtid', // 特定ターンや遷移に紐づく補助 ID
+            'oq', // 確定前の検索ワード（打ちかけ）
+            'hl', // 言語
+            'aep', // AIモードの入り口
+            'source', // 検索の起点
+            'lns_mode', // Google Lens 系の入力モード指定
+            'shem', 'shndl', 'shmd', 'shmds', // 共有（Share）パイプラインの部品, shmd（本体）と shmds（署名）はペア
+            'kgs', 'cs', 'sclient', 'gs_lp', 'uact', 'ved', 'iflsig', 'ei', 'sei', 'sxsrf', 'sca_esv', 'elids', 'ictx', 'sa',
+        ],
+        // 現在のページURLをクリーンコピーするフローティングボタン設定
+        copyButton: {
+            enable: true,
+            position: { top: '20px', right: '20px', }, // top / bottom / right / left で指定
+            params: { udm: '50', }, // AIモード（udm=50）のときだけ表示（省略すればドメイン全体で表示）
+        },
     }, ];
 
     function getFormattedDateTime() {
@@ -369,4 +396,157 @@
             };
         }
     }
+
+    // 4. 現在のページURLをクリーンコピーするフローティングボタンの初期化
+    function initCopyButton() {
+        const matchedRule = SITE_RULES.find((rule) => isDomainMatched(location.hostname, rule.domains));
+        const btnConfig = matchedRule?.copyButton;
+        if (!btnConfig?.enable) return;
+
+        // Trusted Types (CSP) 環境でも安全に動作するよう createElementNS でSVGを生成
+        function createSvgIcon(pathD) {
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const svg = document.createElementNS(svgNS, 'svg');
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('stroke-width', '2'); // 小さくなったので少しだけ線をくっきり（1.5 -> 2）
+            svg.setAttribute('stroke', 'currentColor');
+            svg.style.width = '12px';
+            svg.style.height = '12px';
+            svg.style.display = 'block';
+
+            const path = document.createElementNS(svgNS, 'path');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('stroke-linejoin', 'round');
+            path.setAttribute('d', pathD);
+
+            svg.appendChild(path);
+            return svg;
+        }
+
+        const SHARE_PATH = 'M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z';
+        const CHECK_PATH = 'm4.5 12.75 6 6 9-13.5';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = 'クリーンURLをコピー (Partout Purge)';
+        btn.setAttribute('aria-label', 'クリーンURLをコピー');
+
+        // スタイル設定（Blueskyカラーの水色背景）
+        Object.assign(btn.style, {
+            position: 'fixed',
+            zIndex: '2147483647',
+            width: '20px',
+            height: '20px',
+            borderRadius: '50%',
+            border: 'none',
+            backgroundColor: '#1185fe',
+            color: '#ffffff',
+            boxShadow: '0 1px 4px rgba(0, 0, 0, 0.25)',
+            cursor: 'pointer',
+            display: 'none',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '0',
+            opacity: '0.45',
+            transition: 'opacity 0.2s, transform 0.15s, background-color 0.2s',
+        });
+
+        // position（top / bottom / right / left）の適用と画面内への補正（0 〜 ウィンドウ幅/高さ - 20px）
+        const BUTTON_SIZE = 20;
+        const pos = btnConfig.position || { top: '20px', right: '20px', };
+
+        function clampPx(value, max) {
+            const num = parseFloat(value);
+            if (Number.isNaN(num)) return value; // 'auto' や '%' など数値以外が指定された場合はそのまま
+            const clamped = Math.min(Math.max(0, num), Math.max(0, max));
+            return `${clamped}px`;
+        }
+
+        function applyButtonPosition() {
+            const maxX = window.innerWidth - BUTTON_SIZE;
+            const maxY = window.innerHeight - BUTTON_SIZE;
+
+            if (pos.top !== undefined) btn.style.top = clampPx(pos.top, maxY);
+            if (pos.bottom !== undefined) btn.style.bottom = clampPx(pos.bottom, maxY);
+            if (pos.right !== undefined) btn.style.right = clampPx(pos.right, maxX);
+            if (pos.left !== undefined) btn.style.left = clampPx(pos.left, maxX);
+        }
+
+        applyButtonPosition();
+        window.addEventListener('resize', applyButtonPosition);
+
+        btn.appendChild(createSvgIcon(SHARE_PATH));
+
+        btn.addEventListener('mouseenter', () => {
+            btn.style.opacity = '1';
+            btn.style.transform = 'scale(1.15)';
+        });
+        btn.addEventListener('mouseleave', () => {
+            btn.style.opacity = '0.45';
+            btn.style.transform = 'scale(1)';
+        });
+
+        let resetTimer = null;
+        btn.addEventListener('click', async () => {
+            const cleaned = cleanUrl(location.href);
+            try {
+                await navigator.clipboard.writeText(cleaned);
+                if (DEBUG) console.log(`[${getFormattedDateTime()}] 🧼 PPP: Floating Button Copied`, cleaned);
+
+                btn.replaceChildren(createSvgIcon(CHECK_PATH));
+                btn.style.backgroundColor = '#0a70dc';
+
+                if (resetTimer) clearTimeout(resetTimer);
+                resetTimer = setTimeout(() => {
+                    btn.replaceChildren(createSvgIcon(SHARE_PATH));
+                    btn.style.backgroundColor = '#1185fe';
+                }, 900);
+            } catch (err) {
+                if (DEBUG) console.error(`[${getFormattedDateTime()}] 🧼 PPP: Floating Button Copy Failed`, err);
+            }
+        });
+
+        // URLパラメータ条件（params）のチェック＆表示切り替え
+        function updateButtonVisibility() {
+            if (!document.body) return;
+            if (!btn.isConnected) document.body.appendChild(btn);
+
+            if (!btnConfig.params) {
+                btn.style.display = 'flex';
+                return;
+            }
+
+            const searchParams = new URLSearchParams(location.search);
+            const isMatched = Object.entries(btnConfig.params).every(([key, val, ]) => {
+                if (!searchParams.has(key)) return false;
+                if (val === undefined) return true;
+                const currentVal = searchParams.get(key);
+                return val instanceof RegExp ? val.test(currentVal) : currentVal === String(val);
+            });
+
+            btn.style.display = isMatched ? 'flex' : 'none';
+        }
+
+        // SPA遷移（history.pushState / replaceState / popstate）を監視して表示を自動更新
+        const wrapHistoryMethod = (method) => {
+            const original = history[method];
+            history[method] = function(...args) {
+                const result = original.apply(this, args);
+                updateButtonVisibility();
+                return result;
+            };
+        };
+        wrapHistoryMethod('pushState');
+        wrapHistoryMethod('replaceState');
+        window.addEventListener('popstate', updateButtonVisibility);
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', updateButtonVisibility);
+        } else {
+            updateButtonVisibility();
+        }
+    }
+
+    initCopyButton();
 })();

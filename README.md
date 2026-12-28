@@ -1,6 +1,6 @@
 # 🧼 Partout Purge: Pure Clean Copy Link  
 
-[![Version](https://img.shields.io/badge/version-2.3-orange.svg)](https://github.com/neon-aiart/partout-purge)
+[![Version](https://img.shields.io/badge/version-2.4-orange.svg)](https://github.com/neon-aiart/partout-purge)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue.svg)](https://polyformproject.org/licenses/noncommercial/1.0.0/)
 
 ⭐ [スター](https://github.com/neon-aiart/partout-purge)をポチッとお願いします✨ (Please hit the [Star] button!)  
@@ -59,7 +59,7 @@ X（Twitter）、YouTube、note、Bluesky、Amazonなどの主要サイトで、
 
 ### 2. サイトごとの詳細ルール（削除・置換・ホワイトリスト・パス書き換え）を設定する場合  
 
-`SITE_RULES` では、対象となるドメインに対して、以下の４つの要素を組み合わせて柔軟なルールを設定できます  
+`SITE_RULES` では、対象となるドメインに対して、以下の５つの要素を組み合わせて柔軟なルールを設定できます  
 すべてに文字列または正規表現が使えます  
 
 * `domains`: 対象のドメイン（※この判定を通過することが処理の必須条件になります）  
@@ -68,11 +68,21 @@ X（Twitter）、YouTube、note、Bluesky、Amazonなどの主要サイトで、
 * `whiteParams`（削除からの保護）: 削除対象（`TRACKING_PARAMS` や `removeParams`）にヒットした場合でも、残したいパラメータを指定して保護します  
 * `replacePath`（パス書き換え）: URLのパス階層そのものを書き換えます（高画質化や不要なパスの削ぎ落としに便利）  
 
-> [!CAUTION]  
-> `replaceParams`（値の置換）や `replacePath`（パスの書き換え）は、パラメータの削除・ホワイトリストの対象外です（独立して先に処理される）  
-> `whiteParams` は `TRACKING_PARAMS` や `removeParams` による削除からパラメータを守りたい場合に設定します  
+  > [!CAUTION]  
+  > * `replaceParams`（値の置換）や `replacePath`（パスの書き換え）は、パラメータの削除・ホワイトリストの対象外です（独立して先に処理される）  
+  > * `whiteParams` は `TRACKING_PARAMS` や `removeParams` による削除からパラメータを守りたい場合に設定します  
 
-### 3. 書き方の例（v2.2のコードの中の`SITE_RULES`）  
+* `copyButton` （クリーンコピーボタン設置）: 現在開いているページのURLをワンクリックでクリーンアップしてコピーする、画面端のフローティングボタンを表示します（Google AIモードのように、アドレスバーのURLを直接保存したいSPAサイトに便利です）  
+  * `enable` : `true` にするとボタンを表示します  
+  * `position` : ボタンの配置位置を `{ top: '20px', right: '20px' }` のように `top` / `bottom` / `right` / `left` のpx値で指定します（※数値は画面外にはみ出さないよう `0` 〜 `ウィンドウサイズ - 20px` の範囲に自動補正されます）  
+  * `params` : 特定のURLパラメータが一致するときだけボタンを表示したい場合に `{ udm: '50' }` のように指定します（正規表現も利用可能／省略すると対象ドメイン全体で表示）  
+
+  > [!TIP]  
+  > * Google検索AIモードの公式「共有」ボタンで作られる短縮URLは、開くと新しいチャットセッション（分岐）が作成されるため、コピーボタンで取得するURLとは異なります  
+  > * 本スクリプトのコピーボタンでは、現在の会話スレッドに戻るためのアドレスバーのURLから不要なパラメータを除去したクリーンなリンクを直接コピーできます  
+  > * コピーボタンは `SITE_RULES` 内のどのサイトでも利用でき、`copyButton: { enable: true }` を追加するだけで任意のサイト・ページに表示させることができます  
+
+### 3. 書き方の例（v2.4のコードの中の`SITE_RULES`）  
 
 ```javascript
     // サイトごとのクリーンアップルール
@@ -82,7 +92,8 @@ X（Twitter）、YouTube、note、Bluesky、Amazonなどの主要サイトで、
         // 削除したいパラメータ
         removeParams: [
             'name', 's', 'a',
-            'src', // hashtag_click などの計測用パラメータ
+            'src',              // hashtag_click などの計測用パラメータ
+            /^[0-9A-Za-z]{2}$/, // ランダムな2文字キー（EC=..., 5F=... など）の共有コード
         ],
         // 置換したいパラメータのリスト ({ key, from, to })
         replaceParams: [
@@ -125,6 +136,32 @@ X（Twitter）、YouTube、note、Bluesky、Amazonなどの主要サイトで、
     }, {
         // Spotify （ウェブプレイヤー / 公式サイト等）: 正規表現を使って *.spotify.com にマッチ
         domains: [ /^([\w-]+\.)*spotify\.com$/, ], // ドメイン判定を通過
+    }, {
+        // TVer
+        domains: [ 'tver.jp', ],
+        removeParams: [ 'utm_medium', ],
+    }, {
+        // Google AIモード
+        domains: [ /^(?:www\.)?google\.(?:com|co\.jp)$/, ],
+        removeParams: [
+            // 残すパラメータは 'authuser', 'udm', 'mstk', 'csuir',
+            // 'atvm', // サイドバーが開いている[1]か閉じている[2]か
+            // 'q', // 検索ワード（タブの名前）
+            'mtid', // 特定ターンや遷移に紐づく補助 ID
+            'oq', // 確定前の検索ワード（打ちかけ）
+            'hl', // 言語
+            'aep', // AIモードの入り口
+            'source', // 検索の起点
+            'lns_mode', // Google Lens 系の入力モード指定
+            'shem', 'shndl', 'shmd', 'shmds', // 共有（Share）パイプラインの部品, shmd（本体）と shmds（署名）はペア
+            'kgs', 'cs', 'sclient', 'gs_lp', 'uact', 'ved', 'iflsig', 'ei', 'sei', 'sxsrf', 'sca_esv', 'elids', 'ictx', 'sa',
+        ],
+        // 現在のページURLをクリーンコピーするフローティングボタン設定
+        copyButton: {
+            enable: true,
+            position: { top: '20px', right: '20px', }, // top / bottom / right / left で指定
+            params: { udm: '50', }, // AIモード（udm=50）のときだけ表示（省略すればドメイン全体で表示）
+        },
     }, ];
 ```
 
@@ -182,7 +219,7 @@ Add parameter names to the `TRACKING_PARAMS` array using string formats like `'a
 
 ### 2. Configuring Site-Specific Rules (Remove, Replace, Whitelist, Path Rewrite)  
 
-Under `SITE_RULES`, you can configure flexible rule sets for specific target domains using the following four options. Strings and Regular Expressions (RegExp) are supported for all options.  
+Under `SITE_RULES`, you can configure flexible rule sets for specific target domains using the following five options. Strings and Regular Expressions (RegExp) are supported for all options.  
 
 * `domains`: Target domain names or matchers. (Passing this verification is a required condition for processing.)  
 * `removeParams` (Parameter Deletion): Completely removes specified query parameters from the URL.  
@@ -190,11 +227,21 @@ Under `SITE_RULES`, you can configure flexible rule sets for specific target dom
 * `whiteParams` (Deletion Protection): Protects specified parameters from being deleted even if they match `TRACKING_PARAMS` or `removeParams`.  
 * `replacePath` (Path Rewriting): Rewrites the URL path structure itself (useful for retrieving high-res images or stripping redundant path segments).  
 
-> [!CAUTION]  
-> `replaceParams` (value replacement) and `replacePath` (path rewriting) operate independently and are executed before parameter deletion and whitelisting.  
-> `whiteParams` is specifically meant to safeguard parameters from being removed by `TRACKING_PARAMS` or `removeParams`.  
+  > [!CAUTION]  
+  > * `replaceParams` (value replacement) and `replacePath` (path rewriting) operate independently and are executed before parameter deletion and whitelisting.  
+  > * `whiteParams` is specifically meant to safeguard parameters from being removed by `TRACKING_PARAMS` or `removeParams`.  
 
-### 3. Syntax Example (`SITE_RULES` in v2.2)  
+* `copyButton` (Floating Clean Copy Button): Displays a subtle floating button at the edge of the screen that cleans and copies the current page's URL in one click (especially useful for SPA sites like Google AI Mode where you want to save the clean address bar URL directly).  
+  * `enable`: Set to `true` to display the button.  
+  * `position`: Specifies the button placement in pixels using `top`, `bottom`, `right`, or `left` (e.g., `{ top: '20px', right: '20px' }`). *(Values are automatically clamped between `0` and `window size - 20px` so the button never goes off-screen.)*  
+  * `params`: Optionally specifies required URL query parameters to show the button only on matching pages, such as `{ udm: '50' }` (supports RegExp; omit to display across the entire matched domain).  
+
+  > [!TIP]  
+  > * The official share URL in Google Search AI Mode creates a new chat session when opened, so it differs from the URL copied by this script's floating button.  
+  > * The copy button directly copies a cleaned version of the current address bar URL, allowing you to bookmark or return to the original conversation thread.  
+  > * This copy button feature works on any site in `SITE_RULES`—simply add `copyButton: { enable: true }` to display it on your preferred sites or pages.  
+
+### 3. Syntax Example (`SITE_RULES` in v2.4)  
 
 ```javascript
     // Site-specific cleanup rules
@@ -204,7 +251,8 @@ Under `SITE_RULES`, you can configure flexible rule sets for specific target dom
         // Parameters to remove
         removeParams: [
             'name', 's', 'a',
-            'src', // Tracking parameter for hashtag clicks, etc.
+            'src',              // Tracking parameter for hashtag clicks, etc.
+            /^[0-9A-Za-z]{2}$/, // Share code with random 2-character keys (e.g., EC=..., 5F=...)
         ],
         // Parameter replacement list ({ key, from, to })
         replaceParams: [
@@ -247,6 +295,32 @@ Under `SITE_RULES`, you can configure flexible rule sets for specific target dom
     }, {
         // Spotify (Web player / Official site, etc.): Match *.spotify.com using a regular expression
         domains: [ /^([\w-]+\.)*spotify\.com$/, ], // Pass the domain verification
+    }, {
+        // TVer
+        domains: [ 'tver.jp', ],
+        removeParams: [ 'utm_medium', ],
+    }, {
+        // Google AI Mode
+        domains: [ /^(?:www\.)?google\.(?:com|co\.jp)$/, ],
+        removeParams: [
+            // Parameters to keep: 'authuser', 'udm', 'mstk', 'csuir',
+            // 'atvm', // Whether the sidebar is open [1] or closed [2]
+            // 'q', // Search query (tab name)
+            'mtid', // Auxiliary ID tied to a specific turn or transition
+            'oq', // Unconfirmed search query (typed draft)
+            'hl', // Language
+            'aep', // AI Mode entry point
+            'source', // Search origin
+            'lns_mode', // Google Lens input mode specification
+            'shem', 'shndl', 'shmd', 'shmds', // Share pipeline components; shmd (body) and shmds (signature) form a pair
+            'kgs', 'cs', 'sclient', 'gs_lp', 'uact', 'ved', 'iflsig', 'ei', 'sei', 'sxsrf', 'sca_esv', 'elids', 'ictx', 'sa',
+        ],
+        // Floating button settings to clean-copy the current page URL
+        copyButton: {
+            enable: true,
+            position: { top: '20px', right: '20px', }, // Specify using top / bottom / right / left
+            params: { udm: '50', }, // Show only in AI Mode (udm=50); omit to show across the entire domain
+        },
     }, ];
 ```
 
@@ -269,11 +343,17 @@ Under `SITE_RULES`, you can configure flexible rule sets for specific target dom
 
 ## 📝 更新履歴 (Changelog)  
 
-### v2.4 and later (Upcoming Tasks / Backlog)  
+### v2.5 and later (Upcoming Tasks / Backlog)  
 
 No Tasks...  
 
-### v2.3 (Current Release)  
+### v2.4 (Current Release)  
+
+✅ **X (Twitter) の最新共有コード対策を追加**: ランダム生成される2文字の英数字キー（例: `?EC=...`, `?5F=...`）のトラッキングパラメータを正規表現で自動削除するように対応しました  
+✅ **Google 検索・AIモードに対応**: 現在のスレッドや表示状態の維持に必要なパラメータ（`udm`, `mstk`, `csuir`, `atvm`, `q` など）を残しつつ、不要な追跡・共有パイプライン系パラメータをクリーンアップするルールを追加しました  
+✅ **フローティングクリーンコピーボタン（`copyButton`）を追加**: `SITE_RULES` で指定したサイト・URL条件（例: Google AIモード `udm=50`）において、現在のアドレスバーのURLをワンクリックでクリーンコピーできるフローティングボタン（位置調整・画面内自動補正対応）を実装しました  
+
+### v2.3  
 
 ☑️ `domains`に TVer ＆ `removeParams` に `utm_medium` を追加  
 
@@ -325,41 +405,69 @@ No Tasks...
 
 ---
 
+🇯🇵  
+
 ## 🛡️ ライセンスについて (License)  
 
 このユーザースクリプトのソースコードは、ねおんが著作権を保有しています  
-The source code for this application is copyrighted by Neon.  
 
-* **ライセンス / License**: **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)** です（LICENSEファイルをご参照ください）  
-  Licensed under PolyForm Noncommercial 1.0.0. (Please refer to the LICENSE file for details.)
-* **個人利用・非営利目的限定 / For Personal and Non-commercial Use Only**:  
+* **ライセンス**: **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)** です（[LICENSE](LICENSE)ファイルをご参照ください）  
+* **個人利用・非営利目的限定**:  
   * 営利目的での利用、無断転載、クレジットの削除は固く禁じます  
-    Commercial use, unauthorized re-uploading, and removal of author credits are strictly prohibited.
-* **再配布について / About Redistribution**:  
-  * 本スクリプトを改変・配布（フォーク）する場合は、必ず元の作者名（ねおん）およびクレジット表記を維持してください  
-    If you modify or redistribute (fork) this script, you MUST retain the original author's name (Neon) and all credit notations.  
+* **再配布について**:  
+  * 本を改変・配布（フォーク）する場合は、必ず元の作者名（ねおん）およびクレジット表記を維持してください  
 
-※ ご利用は自己責任でお願いします（悪用できるようなものではないですが、念のため！）  
-&emsp;&nbsp;Use this tool at your own risk. (Not that it could really be misused, but just to be safe!)  
+* ご利用は自己責任でお願いします（悪用できるようなものではないですが、念のため！）  
+
+### 外部ライブラリ・商標について
+
+* **Heroicons**: [MIT License](https://github.com/tailwindlabs/heroicons/blob/master/LICENSE) (© Tailwind Labs, Inc.) に基づいて使用しています  
+
+## ⚠️ セキュリティ警告  
+
+🚨 **重要：公式配布について**  
+当プロジェクトの公式スクリプトは、**GitHub または GreasyFork** でのみ公開しています  
+
+🚨 **偽物に注意**  
+他サイト等で `.zip`, `.exe`, `.cmd` 形式で配布されているものはすべて**偽物**です  
+これらには**ウイルスやマルウェア**が含まれていることが確認されており、非常に危険です  
+
+### ⚖️ 法的措置と通報について  
+
+当プロジェクトの制作物に対する無断転載が確認されたため、過去に **DMCA Take-down通知** を送付しています  
+また、マルウェアを配布する悪質なサイトについては、順次 **各機関へ通報** を行っています  
 
 ---
 
-## ⚠️ セキュリティ警告 (Security Warning)  
+🇺🇸  
 
-🚨 **重要：公式配布について / IMPORTANT: Official Distribution**  
-当プロジェクトの公式スクリプトは、**GitHub または GreasyFork** でのみ公開しています  
+## 🛡️ License  
+
+The source code for this UserScript is copyrighted by Neon.  
+
+* **License**: Licensed under **[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)**. (See [LICENSE](LICENSE) for details.)  
+* **For Personal and Non-commercial Use Only**:  
+  * Commercial use, unauthorized re-uploading, and removal of author credits are strictly prohibited.  
+* **About Redistribution**:  
+  * If you modify or redistribute (fork) this application, you MUST retain the original author's name (Neon) and all credit notations.  
+
+* Please use this script at your own risk. (It’s not designed for misuse, but just in case!)  
+
+### External Assets & Trademarks
+
+* **Heroicons**: Used under the [MIT License](https://github.com/tailwindlabs/heroicons/blob/master/LICENSE) (© Tailwind Labs, Inc.).  
+
+## ⚠️ Security Warning  
+
+🚨 **IMPORTANT: Official Distribution**  
 The official script for this project is ONLY available on **GitHub or GreasyFork**.  
 
-🚨 **偽物に注意 / Beware of Fakes**  
-他サイト等で `.zip`, `.exe`, `.cmd` 形式で配布されているものはすべて**偽物**です  
-これらには**ウイルスやマルウェア**が含まれていることが確認されており、非常に危険です  
+🚨 **Beware of Fakes**  
 Any distribution in `.zip`, `.exe`, `.cmd` formats on other sites is **FAKE**.  
 These have been confirmed to contain **VIRUSES or MALWARE**.  
 
-### ⚖️ 法的措置と通報について (Legal Action & Abuse Reports)  
+### ⚖️ Legal Action & Abuse Reports  
 
-当プロジェクトの制作物に対する無断転載が確認されたため、過去に **DMCA Take-down通知** を送付しています  
-また、マルウェアを配布する悪質なサイトについては、順次 **各機関へ通報 (Malware / Abuse Report)** を行っています  
 We have filed **DMCA Take-down notices** against unauthorized re-uploads of my projects.  
 Furthermore, we are actively submitting **Malware / Abuse Reports** to relevant authorities regarding sites that distribute malicious software.  
 
@@ -378,14 +486,19 @@ With zero external dependencies and a native implementation, it achieves advance
 ## 開発者 (Credits)  
 
 * **Executive Producer & Lead Architect**: ねおん (Neon)  
-* **Assistant & Core Developer**: Gemini  
+* **Founding Developer & Core Architect**: Gemini  
+* **Assistant & Core Developer**: Google Search AI Mode  
 * **Special Thanks**:  
   * **Veteran Social Network**: X Corp.  
   * **Giants of Video Streaming**: Google LLC / YouTube  
+  * **Frontier of Conversational Search**: Google LLC / Google Search AI Mode  
   * **Pioneer of Text Media**: note, inc.  
   * **Rising Star of Decentralized Social**: Bluesky PBLLC  
   * **Emperor of E-Commerce**: Amazon.com, Inc. & Affiliates  
-  * **Maestro of Digital Audio**: Spotify Technology S.A.
+  * **Maestro of Digital Audio**: Spotify Technology S.A.  
+  * **Champion of Catch-Up TV**: TVer Inc.  
+  * **Icon Libraries & Resources**:  
+    * **Handcrafted SVG Icons by Tailwind Labs**: [Heroicons](https://heroicons.com/)  
 
 <pre>
 <img src="https://www.google.com/s2/favicons?domain=bsky.app&size=16" alt="Bluesky icon"> Bluesky       :<a href="https://bsky.app/profile/neon-ai.art/">https://bsky.app/profile/neon-ai.art/</a>
